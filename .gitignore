@@ -1,0 +1,12 @@
+__pycache__/
+.venv/
+*.pyc
+.ruff_cache/
+build/
+dist/
+*.spec
+*.exe
+.pyinstaller/
+pyinstaller/
+*.log
+*.zip
