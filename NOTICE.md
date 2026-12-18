@@ -1,6 +1,6 @@
-# Quirebolt 1.0.0
+# Quirebolt 1.0.1
 
-Copyright 2026 Quirebolt contributors. Distributed under the GNU Affero General Public License, version 3 (AGPL-3.0-only), without warranty. See LICENSE. Source for this build and build scripts are at https://github.com/Drazer619/Quirebolt/tree/v1.0.0.
+Copyright 2026 Quirebolt contributors. Distributed under the GNU Affero General Public License, version 3 (AGPL-3.0-only), without warranty. See LICENSE. Source for this build and build scripts are at https://github.com/Drazer619/Quirebolt/tree/v1.0.1.
 
 ## Third party components
 

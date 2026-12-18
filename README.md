@@ -2,7 +2,7 @@
 
 A free, open-source PDF editor for Windows. Runs offline with no account, ads or subscription.
 
-**[Download the Windows x64 installer](https://github.com/Drazer619/Quirebolt/releases/latest/download/Quirebolt-1.0.0-Setup.exe)** · [Source](https://github.com/Drazer619/Quirebolt) · [Report an issue](https://github.com/Drazer619/Quirebolt/issues)
+**[Download the Windows x64 installer](https://github.com/Drazer619/Quirebolt/releases/latest/download/Quirebolt-1.0.1-Setup.exe)** · [Source](https://github.com/Drazer619/Quirebolt) · [Report an issue](https://github.com/Drazer619/Quirebolt/issues)
 
 ![Quirebolt showing an editable practice PDF](workspace.png)
 
@@ -19,7 +19,7 @@ Choose **Try the guide** for a two-page practice PDF. Drop a PDF into the window
 - **Split PDF** creates a new folder with one file per page, groups of N pages or a file for each range, such as `1-3,4,5-9`.
 - **Compress PDF** offers lossless optimization and three image quality presets. Compare sizes before saving. If there is no saving, it leaves the output untouched.
 - **Export** text, page images, password-protected PDFs or searchable English scans. Print, add page numbers, watermark pages or clear standard metadata.
-- **Shortcuts** include Ctrl+F for search, F3 for next match, Ctrl+0 for fit page, Ctrl+1 for fit width, Ctrl+Z and Ctrl+Y for undo and redo, and F11 for focus.
+- **Shortcuts** include Ctrl+F for search, F3 for next match, two-finger pinch or Ctrl+wheel for zoom, Ctrl+0 for fit page, Ctrl+1 for fit width, Ctrl+Z and Ctrl+Y for undo and redo, and F11 for focus.
 
 ## Limits and privacy
 

@@ -7,7 +7,9 @@ import unittest
 from pathlib import Path
 from unittest.mock import patch
 import pymupdf as pdf
-from PySide6.QtCore import Qt
+from PySide6.QtCore import Qt, QPoint, QPointF
+from PySide6.QtGui import QNativeGestureEvent, QPointingDevice, QWheelEvent
+from PySide6.QtWidgets import QPinchGesture, QGestureEvent
 from PySide6.QtTest import QTest
 import quirebolt as f
 import engine as eng
@@ -32,6 +34,105 @@ class TestApp(unittest.TestCase):
         self.w.deleteLater()
         self.app.processEvents()
         self.tmp.cleanup()
+
+    def test_trackpad_zoom(self):
+        w = self.w
+        vp = w.scroll.viewport()
+        center = QPointF(vp.rect().center())
+        start = w.scale
+        for target, delta in [(w.canvas, 0.25), (vp, -0.2)]:
+            gesture = QNativeGestureEvent(
+                Qt.ZoomNativeGesture,
+                QPointingDevice.primaryPointingDevice(),
+                2,
+                center,
+                center,
+                vp.mapToGlobal(center),
+                delta,
+                QPointF(),
+            )
+            before = w.scale
+            self.app.sendEvent(target, gesture)
+            self.assertAlmostEqual(w.scale, before * (1 + delta))
+        self.assertAlmostEqual(start, w.scale)
+        pinch = QPinchGesture()
+        pinch.setCenterPoint(vp.mapToGlobal(center))
+        pinch.setScaleFactor(1.5)
+        self.app.sendEvent(vp, QGestureEvent([pinch]))
+        self.assertAlmostEqual(w.scale, start * 1.5)
+        self.assertEqual(w.index, 0)
+        self.assertFalse(w.dirty)
+        self.assertIsNone(w.fit)
+
+    def test_zoom_anchor_and_wheel(self):
+        w = self.w
+        vp = w.scroll.viewport()
+        pos = QPointF(630, 320)
+        w.zoom_at(3.5, pos)
+        self.app.processEvents()
+
+        def page_pos():
+            return (pos - QPointF(w.canvas.pos())) / w.scale
+
+        start = page_pos()
+        for pixels, angle in [(0, 12), (15, 0), (0, -120)]:
+            event = QWheelEvent(
+                pos,
+                vp.mapToGlobal(pos),
+                QPoint(0, pixels),
+                QPoint(0, angle),
+                Qt.NoButton,
+                Qt.ControlModifier,
+                Qt.ScrollUpdate,
+                False,
+            )
+            prev = w.scale
+            self.app.sendEvent(vp, event)
+            self.assertAlmostEqual(w.scale, prev * 1.2 ** ((angle or pixels) / 120))
+        self.assertLess((page_pos() - start).manhattanLength(), 1.6)
+        QTest.qWait(180)
+        self.assertFalse(w.fit_timer.isActive())
+        self.assertLess((page_pos() - start).manhattanLength(), 1.6)
+        self.assertEqual(w.index, 0)
+        w.fit_page()
+        self.assertEqual(w.fit, "page")
+
+    @unittest.skipUnless(os.name == "nt", "Windows precision driver")
+    def test_win32_pinch_without_physical_ctrl(self):
+        import ctypes
+        from ctypes import wintypes
+
+        w = self.w
+        vp = w.scroll.viewport()
+        event = wintypes.MSG()
+        event.message = 0x020A
+        event.wParam = (((-60) & 0xFFFF) << 16) | 8
+        start = w.scale
+        with patch.object(
+            f.QCursor, "pos", return_value=vp.mapToGlobal(vp.rect().center())
+        ):
+            result = w.nativeEvent(b"windows_generic_MSG", ctypes.addressof(event))
+        self.assertTrue(result[0])
+        self.assertAlmostEqual(w.scale, start * 1.2**-0.5)
+        self.assertEqual(w.index, 0)
+
+    def test_normal_wheel_keeps_page_navigation(self):
+        w = self.w
+        vp = w.scroll.viewport()
+        pos = QPointF(420, 300)
+        event = QWheelEvent(
+            pos,
+            vp.mapToGlobal(pos),
+            QPoint(),
+            QPoint(0, -120),
+            Qt.NoButton,
+            Qt.NoModifier,
+            Qt.NoScrollPhase,
+            False,
+        )
+        self.app.sendEvent(vp, event)
+        self.assertEqual(w.index, 1)
+        self.assertEqual(w.fit, "page")
 
     def test_history_and_pages(self):
         w = self.w

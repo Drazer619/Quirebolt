@@ -1,6 +1,11 @@
 """Quirebolt • native offline PDF workspace."""
 
-import sys, traceback
+import sys, traceback, math
+
+if sys.platform == "win32":
+    import ctypes
+    from ctypes import wintypes
+from PySide6.QtGui import QCursor
 from pathlib import Path
 from functools import partial
 import pymupdf as pdf
@@ -38,7 +43,7 @@ from art import icon, render, HERO, MARK
 from canvas import Scroll, Canvas, raster, signature
 
 NAME = "Quirebolt"
-VERSION = "1.0.0"
+VERSION = "1.0.1"
 STYLE = """
 QWidget { color:#1c3734; font: 10pt "Segoe UI"; }
 QMainWindow, #home, #shell {background:#f2f6f4}
@@ -482,7 +487,7 @@ class Window(QMainWindow):
         self.scroll.setAlignment(Qt.AlignCenter)
         self.scroll.setFrameShape(QFrame.NoFrame)
         self.scroll.setStyleSheet("QScrollArea{background:#dce4e2}")
-        self.scroll.zoom.connect(self.zoom)
+        self.scroll.scaleAt.connect(self.zoom_at)
         self.scroll.turn.connect(self.turn)
         self.canvas = Canvas(self.scroll)
         self.canvas.gesture.connect(self.gesture)
@@ -791,11 +796,48 @@ class Window(QMainWindow):
         )
 
     def zoom(self, direction):
-        if not self.doc:
+        self.zoom_at(1.2**direction, self.scroll.viewport().rect().center())
+
+    def zoom_at(self, factor, center):
+        if not self.doc or not math.isfinite(factor) or factor <= 0 or factor == 1:
             return
+        area = self.doc[self.index].rect
+        limit = min(6, 24000 / max(area.width, area.height))
+        scale = min(limit, max(0.06, self.scale * factor))
+        if scale == self.scale:
+            return
+        offset = self.canvas.pos()
+        # Keep the same point of the displayed page under the pointer, including
+        # when the centered page starts overflowing the viewport.
+        x = max(0, min(area.width, (center.x() - offset.x()) / self.scale))
+        y = max(0, min(area.height, (center.y() - offset.y()) / self.scale))
         self.fit = None
-        self.scale = min(6, max(0.06, self.scale * 1.2**direction))
-        self.paint_page()
+        self.scale = scale
+        self.canvas.resize_page(area, scale)
+        self.scroll.horizontalScrollBar().setValue(round(x * scale - center.x()))
+        self.scroll.verticalScrollBar().setValue(round(y * scale - center.y()))
+        self.percent.setText(f"{scale * 100:.0f}%")
+        # Scale the existing bitmap immediately, then re-render once input settles.
+        self.fit_timer.start(105)
+
+    def nativeEvent(self, event_type, message):
+        if (
+            sys.platform == "win32"
+            and event_type == b"windows_generic_MSG"
+            and getattr(self, "doc", None)
+            and not self.busy
+        ):
+            msg = wintypes.MSG.from_address(int(message))
+            # Precision drivers can mark WM_MOUSEWHEEL with MK_CONTROL while
+            # the physical Ctrl key is up, so Qt may omit ControlModifier.
+            if msg.message == 0x020A and msg.wParam & 0x0008:
+                viewport = self.scroll.viewport()
+                pos = viewport.mapFromGlobal(QCursor.pos())
+                if viewport.isVisible() and viewport.rect().contains(pos):
+                    delta = ctypes.c_short(msg.wParam >> 16).value
+                    self.scroll.zoom_wheel(delta, pos)
+                    return True, 0
+        return super().nativeEvent(event_type, message)
 
     def fit_page(self):
         self.fit = "page"
@@ -1557,7 +1599,7 @@ class Window(QMainWindow):
     def shortcuts(self):
         self.message(
             "Keyboard shortcuts",
-            "Ctrl+O     Open PDF\nCtrl+N     Blank PDF\nCtrl+S     Save a copy\nCtrl+P     Print\nCtrl+W     Close document\nCtrl+Z / Ctrl+Y     Undo / Redo\nCtrl+F / F3     Find / Next result\nCtrl+wheel     Zoom\nCtrl+0 / Ctrl+1     Fit page / width\nPgUp / PgDown     Previous / Next page\nF11     Focus mode\nEsc     Exit focus or return to Select",
+            "Ctrl+O     Open PDF\nCtrl+N     Blank PDF\nCtrl+S     Save a copy\nCtrl+P     Print\nCtrl+W     Close document\nCtrl+Z / Ctrl+Y     Undo / Redo\nCtrl+F / F3     Find / Next result\nTrackpad pinch / Ctrl+wheel     Zoom\nCtrl+0 / Ctrl+1     Fit page / width\nPgUp / PgDown     Previous / Next page\nF11     Focus mode\nEsc     Exit focus or return to Select",
         )
 
     def about(self):
@@ -1607,7 +1649,29 @@ if __name__ == "__main__":
     window = Window()
     if sys.argv[1:] == ["--check"]:
         try:
+            from PySide6.QtCore import QPointF
+            from PySide6.QtGui import QNativeGestureEvent, QPointingDevice
+
             window.guide()
+            initial = window.scale
+            center = QPointF(window.scroll.viewport().rect().center())
+            pinch = QNativeGestureEvent(
+                Qt.ZoomNativeGesture,
+                QPointingDevice.primaryPointingDevice(),
+                2,
+                center,
+                center,
+                window.scroll.viewport().mapToGlobal(center),
+                0.15,
+                QPointF(),
+            )
+            app.sendEvent(window.canvas, pinch)
+            if (
+                not math.isclose(window.scale, min(6, initial * 1.15))
+                or window.index != 0
+            ):
+                sys.exit(5)
+            window.fit_page()
             window.rotate()
             window.undo()
             check = eng.ocr_document(

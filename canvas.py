@@ -1,7 +1,7 @@
 """Page coordinates are unrotated PDF points, view coordinates are Qt pixels."""
 
 import math
-from PySide6.QtCore import Qt, QRectF, Signal
+from PySide6.QtCore import Qt, QRectF, Signal, QEvent, QPointF
 from PySide6.QtGui import QColor, QPainter, QPen, QImage, QPixmap, QPolygonF
 from PySide6.QtWidgets import (
     QWidget,
@@ -36,13 +36,45 @@ def raster(page, scale, night=False):
 
 
 class Scroll(QScrollArea):
-    zoom = Signal(int)
+    scaleAt = Signal(float, QPointF)
     turn = Signal(int)
+
+    def __init__(self):
+        super().__init__()
+        self.viewport().grabGesture(Qt.PinchGesture)
+
+    def zoom_wheel(self, delta, position):
+        # Keep high-resolution trackpad increments smaller than a mouse notch.
+        steps = min(8.0, max(-8.0, delta / 120.0))
+        self.scaleAt.emit(1.2**steps, QPointF(position))
+
+    def native_zoom(self, event):
+        if event.gestureType() == Qt.ZoomNativeGesture:
+            center = self.viewport().mapFromGlobal(event.globalPosition())
+            self.scaleAt.emit(1.0 + event.value(), center)
+            event.accept()
+            return True
+        return False
+
+    def viewportEvent(self, event):
+        if event.type() == QEvent.NativeGesture and self.native_zoom(event):
+            return True
+        if event.type() == QEvent.Gesture:
+            pinch = event.gesture(Qt.PinchGesture)
+            if pinch is not None:
+                if pinch.state() not in (Qt.GestureCanceled, Qt.GestureFinished):
+                    center = self.viewport().mapFromGlobal(pinch.centerPoint())
+                    self.scaleAt.emit(pinch.scaleFactor(), center)
+                event.accept(pinch)
+                return True
+        return super().viewportEvent(event)
 
     def wheelEvent(self, event):
         dy = event.angleDelta().y()
-        if event.modifiers() & Qt.ControlModifier and dy:
-            self.zoom.emit(1 if dy > 0 else -1)
+        if event.modifiers() & Qt.ControlModifier:
+            delta = dy or event.pixelDelta().y()
+            if delta:
+                self.zoom_wheel(delta, event.position())
             event.accept()
         elif dy and not self.verticalScrollBar().maximum():
             self.turn.emit(-1 if dy > 0 else 1)
@@ -67,6 +99,11 @@ class Canvas(QWidget):
         self.px = None
         self.setMouseTracking(True)
 
+    def event(self, event):
+        if event.type() == QEvent.NativeGesture and self.scroll.native_zoom(event):
+            return True
+        return super().event(event)
+
     def display(self, page, scale, night):
         self.points = []
         self.scale = scale
@@ -74,9 +111,13 @@ class Canvas(QWidget):
         self.unrotate = page.derotation_matrix
         self.px = raster(page, scale * max(self.devicePixelRatioF(), 1.35), night)
         self.fields = [w.rect for w in page.widgets()]
+        self.resize_page(page.rect, scale)
+
+    def resize_page(self, area, scale):
+        self.scale = scale
         self.setFixedSize(
-            max(1, round(page.rect.width * scale)),
-            max(1, round(page.rect.height * scale)),
+            max(1, round(area.width * scale)),
+            max(1, round(area.height * scale)),
         )
         self.update()
 

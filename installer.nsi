@@ -1,7 +1,7 @@
 Unicode true
 !include MUI2.nsh
 Name "Quirebolt"
-OutFile "dist\Quirebolt-1.0.0-Setup.exe"
+OutFile "dist\Quirebolt-1.0.1-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Quirebolt"
 RequestExecutionLevel user
 SetCompressor /SOLID zlib
@@ -24,7 +24,7 @@ Section "Quirebolt"
   CreateShortcut "$SMPROGRAMS\Quirebolt.lnk" "$INSTDIR\Quirebolt.exe"
   CreateShortcut "$DESKTOP\Quirebolt.lnk" "$INSTDIR\Quirebolt.exe"
   WriteRegStr HKCU "${UN}" "DisplayName" "Quirebolt"
-  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.0.0"
+  WriteRegStr HKCU "${UN}" "DisplayVersion" "1.0.1"
   WriteRegStr HKCU "${UN}" "Publisher" "Quirebolt contributors"
   WriteRegStr HKCU "${UN}" "DisplayIcon" "$INSTDIR\Quirebolt.exe"
   WriteRegStr HKCU "${UN}" "InstallLocation" "$INSTDIR"
